@@ -267,6 +267,9 @@ import java.util.zip.ZipInputStream;
 import java.util.HashSet;
 
 public class LaunchActivity extends BasePermissionsActivity implements INavigationLayout.INavigationLayoutDelegate, NotificationCenter.NotificationCenterDelegate, DialogsActivity.DialogsActivityDelegate {
+    private android.view.View privacyBlackOverlay;
+    private android.app.Activity.ScreenCaptureCallback screenCaptureCallback;
+    
     public final static String EXTRA_FORCE_NOT_INTERNAL_APPS = "force_not_internal_apps";
     public final static String EXTRA_VOIP_ANSWER_TOKEN = "voip_answer_token";
     // only our own call notifications know it, so other apps can't answer calls via the exported activity
@@ -400,10 +403,17 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     }
 
     private FrameMetricsOverlayView frameMetricsOverlayView;
+    private android.view.View privacyBlackOverlay;
+    private android.app.Activity.ScreenCaptureCallback screenCaptureCallback;
+    
     // private RefreshRateController refreshRateController;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        getWindow().setFlags(
+            android.view.WindowManager.LayoutParams.FLAG_SECURE,
+            android.view.WindowManager.LayoutParams.FLAG_SECURE
+        );        
         isActive = true;
         activeInstanceCount++;
         if (BuildVars.DEBUG_VERSION) {
@@ -452,7 +462,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         getWindow().setBackgroundDrawable(new ActivityWindowEmptyBackgroundDrawable());
         getWindow().setFormat(PixelFormat.OPAQUE);
 
-        flagSecureReason = new FlagSecureReason(getWindow(), () -> SharedConfig.passcodeHash.length() > 0 && !SharedConfig.allowScreenCapture);
+        flagSecureReason = new FlagSecureReason(getWindow(), () -> true);
         flagSecureReason.attach();
 
         super.onCreate(savedInstanceState);
@@ -471,6 +481,17 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         frameLayout.setClipToPadding(false);
         frameLayout.setClipChildren(false);
         setContentView(frameLayout);
+             privacyBlackOverlay = new android.view.View(this);
+     privacyBlackOverlay.setBackgroundColor(android.graphics.Color.BLACK);
+     privacyBlackOverlay.setVisibility(android.view.View.GONE);
+     privacyBlackOverlay.setElevation(99999f);
+     addContentView(
+         privacyBlackOverlay,
+         new android.view.ViewGroup.LayoutParams(
+             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+             android.view.ViewGroup.LayoutParams.MATCH_PARENT
+         )
+     );
         rootAnimatedInsetsListener = new WindowAnimatedInsetsProvider(frameLayout);
         PipCoordinator.getInstance().onActivityCreate(this, createActivityVisibilityController(false));
 
@@ -9685,4 +9706,50 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             return AndroidUtilities.fixedDispatchApplyWindowInsets(insets, this);
         }
     }
+
+     @Override
+ public void onWindowFocusChanged(boolean hasFocus) {
+     super.onWindowFocusChanged(hasFocus);
+     if (privacyBlackOverlay != null) {
+         privacyBlackOverlay.setVisibility(hasFocus ? android.view.View.GONE : android.view.View.VISIBLE);
+     }
+     getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+ }
+
+ @Override
+ protected void onPause() {
+     super.onPause();
+     if (privacyBlackOverlay != null) {
+         privacyBlackOverlay.setVisibility(android.view.View.VISIBLE);
+     }
+     getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+ }
+
+ @Override
+ protected void onResume() {
+     super.onResume();
+     if (privacyBlackOverlay != null) {
+         privacyBlackOverlay.setVisibility(android.view.View.GONE);
+     }
+     getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+ }
+
+ @Override
+ protected void onStart() {
+     super.onStart();
+     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+         screenCaptureCallback = () -> runOnUiThread(() ->
+             android.widget.Toast.makeText(LaunchActivity.this, "Dilarang screenshot!", android.widget.Toast.LENGTH_SHORT).show()
+         );
+         registerScreenCaptureCallback(getMainExecutor(), screenCaptureCallback);
+     }
+ }
+
+ @Override
+ protected void onStop() {
+     super.onStop();
+     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE && screenCaptureCallback != null) {
+         unregisterScreenCaptureCallback(screenCaptureCallback);
+     }
+ }
 }
