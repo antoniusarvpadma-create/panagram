@@ -403,8 +403,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     }
 
     private FrameMetricsOverlayView frameMetricsOverlayView;
-    private android.view.View privacyBlackOverlay;
-    private android.app.Activity.ScreenCaptureCallback screenCaptureCallback;
     
     // private RefreshRateController refreshRateController;
 
@@ -9714,42 +9712,5 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
          privacyBlackOverlay.setVisibility(hasFocus ? android.view.View.GONE : android.view.View.VISIBLE);
      }
      getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
- }
-
- @Override
- protected void onPause() {
-     super.onPause();
-     if (privacyBlackOverlay != null) {
-         privacyBlackOverlay.setVisibility(android.view.View.VISIBLE);
-     }
-     getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
- }
-
- @Override
- protected void onResume() {
-     super.onResume();
-     if (privacyBlackOverlay != null) {
-         privacyBlackOverlay.setVisibility(android.view.View.GONE);
-     }
-     getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
- }
-
- @Override
- protected void onStart() {
-     super.onStart();
-     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-         screenCaptureCallback = () -> runOnUiThread(() ->
-             android.widget.Toast.makeText(LaunchActivity.this, "Dilarang screenshot!", android.widget.Toast.LENGTH_SHORT).show()
-         );
-         registerScreenCaptureCallback(getMainExecutor(), screenCaptureCallback);
-     }
- }
-
- @Override
- protected void onStop() {
-     super.onStop();
-     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE && screenCaptureCallback != null) {
-         unregisterScreenCaptureCallback(screenCaptureCallback);
-     }
  }
 }
