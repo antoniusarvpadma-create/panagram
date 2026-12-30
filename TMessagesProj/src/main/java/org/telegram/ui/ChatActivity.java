@@ -349,6 +349,8 @@ import org.telegram.ui.iv.RichEditorListView;
 import org.telegram.ui.iv.RichHtml;
 import org.telegram.utils.glass.GlassEngine;
 import org.telegram.utils.glass.positions.GlassPositionsArray;
+import org.telegram.messenger.SecretChatStealthHelper;
+
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -2709,6 +2711,9 @@ public class ChatActivity extends BaseFragment implements
         final long chatId = arguments.getLong("chat_id", 0);
         final long userId = arguments.getLong("user_id", 0);
         final int encId = arguments.getInt("enc_id", 0);
+        if (encId != 0 && !SecretChatStealthHelper.isUnlocked()) {
+    return false;
+    }
         dialogFolderId = arguments.getInt("dialog_folder_id", 0);
         dialogFilterId = arguments.getInt("dialog_filter_id", 0);
         chatMode = arguments.getInt("chatMode", 0);
@@ -3416,6 +3421,9 @@ public class ChatActivity extends BaseFragment implements
         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
         getMessagesController().setSkipPeerDialogOnLoad(classGuid, false);
         super.onFragmentDestroy();
+        if (currentEncryptedChat != null) {
+            SecretChatStealthHelper.lock();
+        }
         if (messageMetricsView != null) {
             messageMetricsView.finish();
         }
@@ -31764,6 +31772,10 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onResume() {
         super.onResume();
+        if (currentEncryptedChat != null && !SecretChatStealthHelper.isUnlocked()) {
+    finishFragment(false);
+    return;
+    }
         checkShowBlur(false);
         activityResumeTime = System.currentTimeMillis();
         if (wasPaused && currentUser != null && currentUser.bot && chatMode == MODE_DEFAULT) {
@@ -31950,7 +31962,16 @@ public class ChatActivity extends BaseFragment implements
             closeMenu();
         }
     }
-
+    @Override
+    public void finishFragment(boolean animated) {
+        if (currentEncryptedChat != null) {
+            SecretChatStealthHelper.lock();
+            super.finishFragment(false);
+            return;
+        }
+        super.finishFragment(animated);
+    }
+    
     public void saveDraft() {
         if (chatActivityEnterView != null && chatActivityEnterView.isRichDraftActive()) {
             return;

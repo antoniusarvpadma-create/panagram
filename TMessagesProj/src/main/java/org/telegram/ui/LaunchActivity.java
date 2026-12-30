@@ -80,6 +80,16 @@ import android.window.BackEvent;
 import android.window.OnBackAnimationCallback;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
+
+import org.telegram.messenger.SecretChatStealthHelper;
+import org.telegram.ui.ActionBar.BaseFragment;
+
+import java.util.List;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -266,6 +276,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.HashSet;
 
+private BroadcastReceiver secretChatScreenOffReceiver;
 public class LaunchActivity extends BasePermissionsActivity implements INavigationLayout.INavigationLayoutDelegate, NotificationCenter.NotificationCenterDelegate, DialogsActivity.DialogsActivityDelegate {
     private android.view.View privacyBlackOverlay;
     private android.app.Activity.ScreenCaptureCallback screenCaptureCallback;
@@ -463,10 +474,25 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         flagSecureReason = new FlagSecureReason(getWindow(), () -> true);
         flagSecureReason.attach();
 
-        super.onCreate(savedInstanceState);
-        if (Build.VERSION.SDK_INT >= 24) {
-            AndroidUtilities.isInMultiwindow = isInMultiWindowMode();
+                super.onCreate(savedInstanceState);
+        secretChatScreenOffReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                    lockAndHideSecretChat();
+                }
+            }
+        };
+        IntentFilter screenOffFilter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(secretChatScreenOffReceiver, screenOffFilter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(secretChatScreenOffReceiver, screenOffFilter);
         }
+        if (Build.VERSION.SDK_INT >= 24) {
+            AndroidUtilities.isInMultiWindow = isInMultiWindowMode();
+        }
+        
         Theme.createCommonChatResources();
         Theme.createDialogsResources(this);
         if (SharedConfig.passcodeHash.length() != 0 && SharedConfig.appLocked) {
@@ -7059,10 +7085,47 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         super.onUserInteraction();
         voipLaunchedInBackground = false;
     }
+private void lockAndHideSecretChat() {
+    SecretChatStealthHelper.lock();
+    if (actionBarLayout == null) {
+        return;
+    }
 
+    List<BaseFragment> stack = actionBarLayout.getFragmentStack();
+    if (stack == null || stack.isEmpty()) {
+        return;
+    }
+
+    // Cari posisi Secret Chat paling bawah di dalam stack
+    int secretIndex = -1;
+    for (int i = 0; i < stack.size(); i++) {
+        BaseFragment f = stack.get(i);
+        if (f instanceof ChatActivity
+                && f.getArguments() != null
+                && f.getArguments().getInt("enc_id", 0) != 0) {
+            secretIndex = i;
+            break;
+        }
+    }
+
+    if (secretIndex == -1) {
+        return;
+    }
+
+    // Hapus Secret Chat dan halaman lain di atasnya (misalnya Profil/Media yang dibuka dari Secret Chat)
+    for (int i = stack.size() - 2; i >= secretIndex; i--) {
+        actionBarLayout.removeFragmentFromStack(stack.get(i));
+    }
+
+    // Tutup halaman paling atas tanpa animasi sehingga langsung jatuh ke Home Screen
+    if (stack.size() > 1) {
+        actionBarLayout.closeLastFragment(false);
+    }
+}
     @Override
     protected void onPause() {
         super.onPause();
+        lockAndHideSecretChat();
         isResumed = false;
         WidgetMedia.onAppPaused(true);
         PipCoordinator.getInstance().onActivityPause(this);
@@ -7269,9 +7332,16 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         PipCoordinator.getInstance().onActivityDestroy(this);
         isActive = false;
         activeInstanceCount--;
-        if (debugThemeReceiver != null) {
+                if (debugThemeReceiver != null) {
             unregisterReceiver(debugThemeReceiver);
             debugThemeReceiver = null;
+        }
+        if (secretChatScreenOffReceiver != null) {
+            try {
+                unregisterReceiver(secretChatScreenOffReceiver);
+            } catch (Exception ignore) {
+            }
+            secretChatScreenOffReceiver = null;
         }
 
         if (activeInstanceCount == 0) {
@@ -7366,6 +7436,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     protected void onUserLeaveHint() {
+    lockAndHideSecretChat();
         PipCoordinator.getInstance().onUserLeaveHint();
         for (Runnable callback : onUserLeaveHintListeners) {
             callback.run();
