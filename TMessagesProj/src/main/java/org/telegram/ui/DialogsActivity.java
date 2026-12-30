@@ -270,6 +270,7 @@ import org.telegram.ui.community.CommunityPendingRequestsActivity;
 import org.telegram.ui.community.CommunityUtils;
 import org.telegram.ui.community.cells.CommunityRequestsCell;
 import org.telegram.utils.glass.GlassEngine;
+import org.telegram.messenger.SecretChatStealthHelper;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -3455,7 +3456,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             actionBar.setCastShadows(false);
             actionBar.setClipContent(true);
         //}
-        actionBar.setTitleActionRunnable(() -> {
+                actionBar.setTitleActionRunnable(() -> {
+            if (folderId == 0 && communityId == 0 && SecretChatStealthHelper.registerHeaderTap()) {
+                openStealthSecretChat();
+                return;
+            }
             if (initialDialogsType != DIALOGS_TYPE_WIDGET) {
                 hideFloatingButton(false);
             }
@@ -7007,6 +7012,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onResume() {
         super.onResume();
+        SecretChatStealthHelper.lock();
         listViewTick();
         if (dialogStoriesCell != null) {
             dialogStoriesCell.onResume();
@@ -11175,18 +11181,31 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     public static final int DIALOGS_TYPE_BOT_SELECT_VERIFY = 16;
 
     private ArrayList<TLGen_Dialog> botShareDialogs;
+    private void openStealthSecretChat() {
+    int encId = SecretChatStealthHelper.getLatestSecretChatId(currentAccount);
+    if (encId == 0) {
+        // Sengaja tanpa Toast/pesan error agar keberadaan fitur tetap tersembunyi
+        SecretChatStealthHelper.lock();
+        return;
+    }
 
-    @NonNull
+    Bundle args = new Bundle();
+    args.putInt("enc_id", encId);
+    // Parameter 2 = false (jangan hapus DialogsActivity dari stack)
+    // Parameter 3 = true  (buka instan tanpa animasi slide)
+    presentFragment(new ChatActivity(args), false, true);
+}
+        @NonNull
     public ArrayList<TLGen_Dialog> getDialogsArray(int currentAccount, int dialogsType, int folderId, boolean frozen) {
         if (frozen && frozenDialogsList != null) {
-            return frozenDialogsList;
+            return SecretChatStealthHelper.filterOutSecretDialogs(frozenDialogsList);
         }
         MessagesController messagesController = AccountInstance.getInstance(currentAccount).getMessagesController();
         if (dialogsType == DIALOGS_TYPE_DEFAULT) {
             if (folderId == 0 && isAllChatsUnreadOnlyList()) {
-                return messagesController.dialogsUnreadOnly;
+                return SecretChatStealthHelper.filterOutSecretDialogs(messagesController.dialogsUnreadOnly);
             }
-            return messagesController.getDialogs(folderId);
+            return SecretChatStealthHelper.filterOutSecretDialogs(messagesController.getDialogs(folderId));
         } else if (dialogsType == DIALOGS_TYPE_WIDGET || dialogsType == DIALOGS_TYPE_IMPORT_HISTORY) {
             return messagesController.dialogsServerOnly;
         } else if (dialogsType == DIALOGS_TYPE_ADD_USERS_TO) {
